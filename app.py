@@ -247,18 +247,23 @@ with st.expander("1️⃣ [Step 1] 블로그 URL 자동 불러오기 또는 data
                         res = fetch_naver_blog(blog_url.strip())
                         st.session_state.blog_text = f"[제목] {res['title']}\n\n{res['body_text']}"
                         st.session_state.blog_images = res["downloaded_images"]
+                        st.session_state.blog_ver = st.session_state.get("blog_ver", 0) + 1
                     st.success(
                         f"✅ 블로그 추출 성공! (본문 {len(res['body_text']):,}자 / 이미지 {len(res['downloaded_images'])}장 다운로드 완료)"
                     )
                 except Exception as e:
                     st.error(f"블로그 추출 실패: {e}")
 
-        st.session_state.blog_text = st.text_area(
+        blog_ver = st.session_state.get("blog_ver", 0)
+        edited_blog_text = st.text_area(
             "추출된 블로그 본문 (또는 직접 본문 내용을 붙여넣으세요)",
             value=st.session_state.blog_text,
             height=150,
+            key=f"blog_text_area_{blog_ver}",
             placeholder="URL 없이 본문 텍스트만 여기에 직접 복사+붙여넣기 하셔도 AI 기획이 가능합니다."
         )
+        if not (btn_only_fetch or btn_fetch_and_plan):
+            st.session_state.blog_text = edited_blog_text
 
         if st.session_state.blog_images:
             st.caption(f"📸 블로그에서 추출된 이미지 ({len(st.session_state.blog_images)}장):")
@@ -275,12 +280,15 @@ with st.expander("1️⃣ [Step 1] 블로그 URL 자동 불러오기 또는 data
                 st.warning("기획할 블로그 본문 텍스트가 없습니다.")
             else:
                 try:
-                    with st.spinner("Gemini AI가 30초 대본과 4컷 슬라이드 구성안을 작성하고 이미지를 렌더링 중입니다..."):
+                    t_plan = time.time()
+                    with st.status("✨ AI 4컷 슬라이드 기획 및 렌더링 진행 중...", expanded=True) as plan_status:
+                        st.write("⏳ 1/2 Gemini AI가 30초 대본과 4컷 구성안을 작성하고 실사 사진을 매칭 중입니다...")
                         new_data = generate_clip_plan_from_blog(
                             blog_text=st.session_state.blog_text,
                             api_key=eff_key,
                             downloaded_images=st.session_state.blog_images
                         )
+                        st.write("⏳ 2/2 1080×1920 슬라이드 4장을 렌더링하고 있습니다...")
                         st.session_state.clip_data = new_data
                         st.session_state.current_project = new_data.get("project_name", "")
                         save_data_json(new_data)
@@ -288,6 +296,8 @@ with st.expander("1️⃣ [Step 1] 블로그 URL 자동 불러오기 또는 data
                         s_paths, z_path = render_slides_from_config(new_data, output_dir="output")
                         st.session_state.slide_paths = s_paths
                         st.session_state.zip_path = z_path
+                        plan_elapsed = round(time.time() - t_plan, 2)
+                        plan_status.update(label=f"🎉 AI 4컷 기획 & 슬라이드 렌더링 완료! ({plan_elapsed}초)", state="complete", expanded=False)
                     st.success("🎉 AI 4컷 슬라이드 기획 및 이미지 렌더링이 완료되었습니다!")
                     st.rerun()
                 except Exception as e:
@@ -349,6 +359,11 @@ with col_h4:
 
 # 4장 나란히 미리보기
 slides_list = st.session_state.clip_data.get("slides", [])
+if slides_list and (not st.session_state.slide_paths or not all(os.path.exists(p) for p in st.session_state.slide_paths)):
+    s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
+    st.session_state.slide_paths = s_paths
+    st.session_state.zip_path = z_path
+
 if st.session_state.slide_paths:
     preview_cols = st.columns(4)
     for idx in range(min(4, len(st.session_state.slide_paths))):
@@ -361,73 +376,76 @@ else:
 
 # 슬라이드별 문구 및 사진 개별 수정 아코디언
 with st.expander("✏️ 슬라이드별 사진 교체 및 텍스트/대본 세부 수정 (클릭하여 열기)", expanded=False):
-    edit_cols = st.columns(4)
-    updated = False
+    if not slides_list:
+        st.info("먼저 [Step 1]에서 슬라이드를 생성하거나 [샘플 불러오기]를 누르면 여기에서 사진과 문구를 수정할 수 있습니다.")
+    else:
+        edit_cols = st.columns(4)
+        updated = False
 
-    for idx in range(min(4, len(slides_list))):
-        s_cfg = slides_list[idx]
-        img_key = "bg_image" if s_cfg.get("type") == "vertical_bg" else "photo"
+        for idx in range(min(4, len(slides_list))):
+            s_cfg = slides_list[idx]
+            img_key = "bg_image" if s_cfg.get("type") == "vertical_bg" else "photo"
 
-        with edit_cols[idx]:
-            st.markdown(f"#### 📄 슬라이드 {idx + 1}")
+            with edit_cols[idx]:
+                st.markdown(f"#### 📄 슬라이드 {idx + 1}")
 
-            # 사진 업로드 교체
-            up_img = st.file_uploader(f"슬라이드 {idx+1} 사진 변경", type=["png", "jpg", "jpeg", "webp"], key=f"up_img_{idx}_{ver}")
-            if up_img is not None:
-                os.makedirs("images", exist_ok=True)
-                ext = os.path.splitext(up_img.name)[1] or ".png"
-                custom_path = f"images/custom_slide_{idx+1}{ext}"
-                with open(custom_path, "wb") as f:
-                    f.write(up_img.getbuffer())
-                if s_cfg.get(img_key) != custom_path:
-                    s_cfg[img_key] = custom_path
-                    updated = True
+                # 사진 업로드 교체
+                up_img = st.file_uploader(f"슬라이드 {idx+1} 사진 변경", type=["png", "jpg", "jpeg", "webp"], key=f"up_img_{idx}_{ver}")
+                if up_img is not None:
+                    os.makedirs("images", exist_ok=True)
+                    ext = os.path.splitext(up_img.name)[1] or ".png"
+                    custom_path = f"images/custom_slide_{idx+1}{ext}"
+                    with open(custom_path, "wb") as f:
+                        f.write(up_img.getbuffer())
+                    if s_cfg.get(img_key) != custom_path:
+                        s_cfg[img_key] = custom_path
+                        updated = True
 
-            # 블로그 추출 사진 중에서 선택하기
-            if st.session_state.blog_images:
-                sel_blog_img = st.selectbox(
-                    f"블로그 사진에서 선택 (#{idx+1})",
-                    options=["(현재 이미지 유지)"] + st.session_state.blog_images,
-                    key=f"sel_blog_{idx}_{ver}"
-                )
-                if sel_blog_img != "(현재 이미지 유지)" and s_cfg.get(img_key) != sel_blog_img:
-                    s_cfg[img_key] = sel_blog_img
-                    updated = True
+                # 블로그 추출 사진 중에서 선택하기
+                if st.session_state.blog_images:
+                    sel_blog_img = st.selectbox(
+                        f"블로그 사진에서 선택 (#{idx+1})",
+                        options=["(현재 이미지 유지)"] + st.session_state.blog_images,
+                        key=f"sel_blog_{idx}_{ver}"
+                    )
+                    if sel_blog_img != "(현재 이미지 유지)" and s_cfg.get(img_key) != sel_blog_img:
+                        s_cfg[img_key] = sel_blog_img
+                        updated = True
 
-            # 대본 맞춤 초고화질 실사 스톡 사진 적용 (만화/인형 왜곡 방지)
-            if st.button(f"📸 대본 맞춤 실사 사진 적용 (#{idx+1})", key=f"btn_stock_img_{idx}_{ver}", use_container_width=True):
-                with st.spinner(f"슬라이드 {idx+1} 주제에 맞는 초고화질 실사 스톡 사진을 적용 중입니다..."):
-                    try:
-                        w = 1080 if s_cfg.get("type") == "vertical_bg" else 970
-                        h = 1920 if s_cfg.get("type") == "vertical_bg" else 600
-                        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-                        stock_path = f"images/stock_slide_{idx+1}_{ts}.jpg"
-                        ctx = f"{s_cfg.get('title', '')} {s_cfg.get('subtitle', '')} {s_cfg.get('narration', '')}"
-                        fetch_smart_stock_photo(ctx, stock_path, width=w, height=h, seed_idx=idx + int(time.time()) % 5)
-                        if os.path.exists(stock_path):
-                            s_cfg[img_key] = stock_path
-                            save_data_json(st.session_state.clip_data)
-                            s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
-                            st.session_state.slide_paths = s_paths
-                            st.session_state.zip_path = z_path
-                            st.toast(f"슬라이드 {idx+1}에 고화질 실사 사진이 적용되었습니다!", icon="📸")
-                            st.rerun()
-                    except Exception as e:
-                        st.error(f"실사 사진 적용 실패: {e}")
+                # 대본 맞춤 초고화질 실사 스톡 사진 적용 (만화/인형 왜곡 방지)
+                if st.button(f"📸 대본 맞춤 실사 사진 적용 (#{idx+1})", key=f"btn_stock_img_{idx}_{ver}", use_container_width=True):
+                    with st.spinner(f"슬라이드 {idx+1} 주제에 맞는 초고화질 실사 스톡 사진을 적용 중입니다..."):
+                        try:
+                            w = 1080 if s_cfg.get("type") == "vertical_bg" else 970
+                            h = 1920 if s_cfg.get("type") == "vertical_bg" else 600
+                            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                            stock_path = f"images/stock_slide_{idx+1}_{ts}.jpg"
+                            ctx = f"{s_cfg.get('title', '')} {s_cfg.get('subtitle', '')} {s_cfg.get('narration', '')}"
+                            fetch_smart_stock_photo(ctx, stock_path, width=w, height=h, seed_idx=idx + int(time.time()) % 5)
+                            if os.path.exists(stock_path):
+                                s_cfg[img_key] = stock_path
+                                save_data_json(st.session_state.clip_data)
+                                s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
+                                st.session_state.slide_paths = s_paths
+                                st.session_state.zip_path = z_path
+                                st.toast(f"슬라이드 {idx+1}에 고화질 실사 사진이 적용되었습니다!", icon="📸")
+                                st.rerun()
+                        except Exception as e:
+                            st.error(f"실사 사진 적용 실패: {e}")
 
-            s_cfg["badge"] = st.text_input("상단 배지", value=s_cfg.get("badge", ""), key=f"badge_{idx}_{ver}")
-            s_cfg["title"] = st.text_area("메인 제목", value=s_cfg.get("title", ""), height=68, key=f"title_{idx}_{ver}")
-            s_cfg["subtitle"] = st.text_input("서브 제목", value=s_cfg.get("subtitle", ""), key=f"sub_{idx}_{ver}")
-            s_cfg["card_badge"] = st.text_input("카드 배지", value=s_cfg.get("card_badge", ""), key=f"cbadge_{idx}_{ver}")
-            s_cfg["cta"] = st.text_input("하단 CTA 문구", value=s_cfg.get("cta", ""), key=f"cta_{idx}_{ver}")
+                s_cfg["badge"] = st.text_input("상단 배지", value=s_cfg.get("badge", ""), key=f"badge_{idx}_{ver}")
+                s_cfg["title"] = st.text_area("메인 제목", value=s_cfg.get("title", ""), height=68, key=f"title_{idx}_{ver}")
+                s_cfg["subtitle"] = st.text_input("서브 제목", value=s_cfg.get("subtitle", ""), key=f"sub_{idx}_{ver}")
+                s_cfg["card_badge"] = st.text_input("카드 배지", value=s_cfg.get("card_badge", ""), key=f"cbadge_{idx}_{ver}")
+                s_cfg["cta"] = st.text_input("하단 CTA 문구", value=s_cfg.get("cta", ""), key=f"cta_{idx}_{ver}")
 
-    if st.button("💾 수정한 텍스트/사진 즉시 반영하기", type="primary", use_container_width=True):
-        save_data_json(st.session_state.clip_data)
-        s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
-        st.session_state.slide_paths = s_paths
-        st.session_state.zip_path = z_path
-        st.success("✅ 슬라이드 수정 사항이 반영되었습니다!")
-        st.rerun()
+        if st.button("💾 수정한 텍스트/사진 즉시 반영하기", type="primary", use_container_width=True):
+            save_data_json(st.session_state.clip_data)
+            s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
+            st.session_state.slide_paths = s_paths
+            st.session_state.zip_path = z_path
+            st.success("✅ 슬라이드 수정 사항이 반영되었습니다!")
+            st.rerun()
 
 
 # ==============================================================================
