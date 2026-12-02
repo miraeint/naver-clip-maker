@@ -536,7 +536,9 @@ with tab_tts_auto:
             st.success(f"✅ 음성 생성 완료! (총 길이: {meta.get('duration_seconds')}초 / 소요 시간: {elapsed_tts}초)")
 
             if btn_tts_and_mp4:
-                with st.spinner("슬라이드 4장과 음성을 싱크하여 1080×1920 MP4 동영상을 인코딩하는 중입니다..."):
+                t_enc_start = time.time()
+                with st.status("🎬 MP4 동영상 인코딩 진행 중...", expanded=True) as enc_status:
+                    st.write("⏳ 1080×1920 슬라이드 4장과 음성을 싱크하여 MP4로 합치는 중입니다...")
                     bgm_temp_path = None
                     if uploaded_bgm is not None:
                         bgm_temp_path = os.path.join("output", f"_temp_bgm_{uploaded_bgm.name}")
@@ -554,7 +556,9 @@ with tab_tts_auto:
                         bgm_volume=bgm_vol,
                     )
                     st.session_state.mp4_path = mp4_out
-                st.success(f"🎉 네이버 클립용 MP4 동영상 제작 완료! ({mp4_out})")
+                    enc_elapsed = round(time.time() - t_enc_start, 2)
+                    enc_status.update(label=f"🎉 MP4 동영상 제작 완료! (인코딩 {enc_elapsed}초)", state="complete", expanded=False)
+                st.success(f"🎉 네이버 클립용 MP4 동영상 제작 완료! ({mp4_out} / 인코딩 {enc_elapsed}초)")
 
         except TTSError as e:
             st.error(f"⚠️ {str(e)}")
