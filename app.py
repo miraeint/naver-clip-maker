@@ -286,7 +286,8 @@ with st.expander("1️⃣ [Step 1] 블로그 URL 자동 불러오기 또는 data
                         new_data = generate_clip_plan_from_blog(
                             blog_text=st.session_state.blog_text,
                             api_key=eff_key,
-                            downloaded_images=st.session_state.blog_images
+                            downloaded_images=st.session_state.blog_images,
+                            status_callback=lambda msg: st.write(msg),
                         )
                         st.write("⏳ 2/2 1080×1920 슬라이드 4장을 렌더링하고 있습니다...")
                         st.session_state.clip_data = new_data

@@ -10,7 +10,7 @@ import urllib.request
 import urllib.parse
 from datetime import datetime
 from io import BytesIO
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Callable
 from pydantic import BaseModel, Field
 import requests
 from PIL import Image
@@ -201,7 +201,8 @@ class ClipPlanResponse(BaseModel):
 def generate_clip_plan_from_blog(
     blog_text: str,
     api_key: Optional[str] = None,
-    downloaded_images: Optional[List[str]] = None
+    downloaded_images: Optional[List[str]] = None,
+    status_callback: Optional[Callable[[str], None]] = None
 ) -> Dict:
     """
     블로그 본문을 바탕으로 네이버 클립 4컷 슬라이드 설정(data.json 구조) 및 30초 대본을 생성합니다.
@@ -210,7 +211,7 @@ def generate_clip_plan_from_blog(
     if not key:
         raise ValueError("Gemini API Key가 필요합니다. 좌측 사이드바에 API Key를 입력해주세요.")
 
-    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=45000))
+    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=20000))
 
     prompt = f"""
 당신은 제조/스마트공장/비즈니스 분야의 네이버 클립(9:16 숏폼) 전문 콘텐츠 디렉터입니다.
@@ -244,36 +245,35 @@ def generate_clip_plan_from_blog(
         "gemini-4-argon",
     ]
 
-    last_err = None
+    err_msgs = []
     plan = None
 
     for m in models_to_try:
-        for attempt in range(2):
-            try:
-                interaction = client.interactions.create(
-                    model=m,
-                    input=prompt,
-                    response_format={
-                        "type": "text",
-                        "mime_type": "application/json",
-                        "schema": ClipPlanResponse.model_json_schema()
-                    }
-                )
-                plan = ClipPlanResponse.model_validate_json(interaction.output_text)
-                break
-            except Exception as e:
-                last_err = e
-                err_str = str(e).lower()
-                if "503" in err_str or "high demand" in err_str or "unavailable" in err_str or "429" in err_str:
-                    time.sleep(1.5)
-                    continue
-                else:
-                    break
-        if plan is not None:
+        t_m = time.time()
+        if status_callback:
+            status_callback(f"⏳ AI 모델 `{m}` 호출 중...")
+        try:
+            interaction = client.interactions.create(
+                model=m,
+                input=prompt,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": ClipPlanResponse.model_json_schema()
+                }
+            )
+            plan = ClipPlanResponse.model_validate_json(interaction.output_text)
+            if status_callback:
+                status_callback(f"✅ AI 모델 `{m}` 응답 완료 ({round(time.time() - t_m, 1)}초)")
             break
+        except Exception as e:
+            short_err = str(e).splitlines()[0][:120]
+            err_msgs.append(f"{m}: {short_err}")
+            if status_callback:
+                status_callback(f"⚠️ `{m}` 실패 ({round(time.time() - t_m, 1)}초) → 다음 모델로 전환")
 
     if plan is None:
-        raise RuntimeError(f"모든 AI 모델 연결 시도 실패 (마지막 오류: {last_err})")
+        raise RuntimeError("모든 AI 모델 연결 시도 실패: " + " | ".join(err_msgs))
 
     imgs = downloaded_images or []
     used_stock_urls: set = set()
