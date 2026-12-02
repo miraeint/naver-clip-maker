@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 import requests
 from PIL import Image
 from google import genai
+from google.genai import types
 
 
 INDUSTRIAL_STOCK_LIBRARY: Dict[str, List[str]] = {
@@ -209,7 +210,7 @@ def generate_clip_plan_from_blog(
     if not key:
         raise ValueError("Gemini API Key가 필요합니다. 좌측 사이드바에 API Key를 입력해주세요.")
 
-    client = genai.Client(api_key=key)
+    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=45000))
 
     prompt = f"""
 당신은 제조/스마트공장/비즈니스 분야의 네이버 클립(9:16 숏폼) 전문 콘텐츠 디렉터입니다.

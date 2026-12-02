@@ -13,7 +13,7 @@ import struct
 import base64
 from typing import Optional, Dict, Tuple, List
 from google import genai
-from google.genai import errors
+from google.genai import errors, types
 
 # Gemini 공식 지원 30종 화자 목록 및 특성 매핑 (TEST11 동일)
 AVAILABLE_VOICES: Dict[str, str] = {
@@ -239,7 +239,7 @@ def generate_tts_audio(
         )
 
     try:
-        client = genai.Client(api_key=key)
+        client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=60000))
     except Exception as e:
         raise TTSError(f"Gemini 클라이언트 초기화 실패: {str(e)}", code="CLIENT_INIT_FAILED")
 

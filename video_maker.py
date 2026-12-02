@@ -27,6 +27,12 @@ def create_shortform_mp4(
     if len(slide_paths) != len(durations):
         raise ValueError("슬라이드 개수와 재생 시간(durations) 개수가 일치해야 합니다.")
 
+    for sp in slide_paths:
+        if not os.path.exists(sp):
+            raise FileNotFoundError(f"슬라이드 이미지 파일을 찾을 수 없습니다: {sp}")
+    if not os.path.exists(wav_path):
+        raise FileNotFoundError(f"음성(WAV) 파일을 찾을 수 없습니다: {wav_path}")
+
     os.makedirs(os.path.dirname(output_mp4_path) or "output", exist_ok=True)
     try:
         ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
@@ -41,9 +47,10 @@ def create_shortform_mp4(
 
     if use_fade and n >= 2:
         # xfade 필터 사용 시 각 클립은 전환 겹침(fade_dur)만큼 여유를 두어 총 길이가 정확히 맞도록 설정
+        # 정지 슬라이드 입력은 15fps로 디코딩하여 클라우드 메모리/CPU 부하를 대폭 절감
         for i, (sp, dur) in enumerate(zip(slide_paths, safe_durations)):
             extra = fade_dur if i < n - 1 else 0.2
-            cmd.extend(["-loop", "1", "-t", f"{dur + extra:.3f}", "-r", "30", "-i", os.path.abspath(sp)])
+            cmd.extend(["-loop", "1", "-framerate", "15", "-t", f"{dur + extra:.3f}", "-i", os.path.abspath(sp)])
 
         cmd.extend(["-i", os.path.abspath(wav_path)])
         audio_input_idx = n
@@ -87,7 +94,7 @@ def create_shortform_mp4(
     else:
         # 즉시 전환 모드
         for sp, dur in zip(slide_paths, safe_durations):
-            cmd.extend(["-loop", "1", "-t", f"{dur:.3f}", "-r", "30", "-i", os.path.abspath(sp)])
+            cmd.extend(["-loop", "1", "-framerate", "15", "-t", f"{dur:.3f}", "-i", os.path.abspath(sp)])
         cmd.extend(["-i", os.path.abspath(wav_path)])
         audio_input_idx = n
 
@@ -101,18 +108,32 @@ def create_shortform_mp4(
 
     cmd.extend([
         "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-crf", "18",
+        "-preset", "superfast",
+        "-tune", "stillimage",
+        "-crf", "22",
+        "-threads", "2",
         "-pix_fmt", "yuv420p",
         "-r", "30",
         "-c:a", "aac",
-        "-b:a", "192k",
+        "-b:a", "128k",
         "-shortest",
         "-movflags", "+faststart",
         os.path.abspath(output_mp4_path)
     ])
 
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    try:
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("MP4 인코딩이 120초를 초과하여 중단되었습니다. 사이드바에서 '페이드 효과'를 끄고 다시 시도해 보세요.")
+
     if proc.returncode != 0:
         raise RuntimeError(f"MP4 동영상 인코딩 실패:\n{proc.stderr[-800:]}")
 
