@@ -76,16 +76,20 @@ if not check_access_password():
 
 
 
+def get_empty_clip_data() -> dict:
+    return {"project_name": "naver_clip", "font_bold": "font/bold.ttf", "font_regular": "font/regular.ttf", "slides": []}
+
+
 def load_initial_data() -> dict:
     if os.path.exists("data.json"):
         with open("data.json", "r", encoding="utf-8") as f:
             return json.load(f)
-    return {"project_name": "naver_clip", "font_bold": "font/bold.ttf", "font_regular": "font/regular.ttf", "slides": []}
+    return get_empty_clip_data()
 
 
 def save_data_json(data: dict) -> None:
-    with open("data.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    """세션 격리를 위해 서버 공용 data.json은 덮어쓰지 않고 세션 상태에만 보관합니다."""
+    st.session_state.clip_data = data
 
 
 def clear_widget_cache() -> None:
@@ -108,11 +112,11 @@ def reload_from_data_json() -> None:
     st.session_state.zip_path = z_path
 
 
-# --- 세션 상태 초기화 ---
+# --- 세션 상태 초기화 (처음 접속 시 깨끗한 빈 상태로 시작) ---
 if "data_version" not in st.session_state:
     st.session_state.data_version = 1
 if "clip_data" not in st.session_state:
-    st.session_state.clip_data = load_initial_data()
+    st.session_state.clip_data = get_empty_clip_data()
 if "current_project" not in st.session_state:
     st.session_state.current_project = st.session_state.clip_data.get("project_name", "")
 
@@ -124,10 +128,10 @@ if st.session_state.current_project != curr_proj:
 
 ver = st.session_state.get("data_version", 1)
 
-if "slide_paths" not in st.session_state or "zip_path" not in st.session_state:
-    s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
-    st.session_state.slide_paths = s_paths
-    st.session_state.zip_path = z_path
+if "slide_paths" not in st.session_state:
+    st.session_state.slide_paths = []
+if "zip_path" not in st.session_state:
+    st.session_state.zip_path = None
 if "blog_images" not in st.session_state:
     st.session_state.blog_images = []
 if "blog_text" not in st.session_state:
@@ -212,7 +216,8 @@ st.markdown(
 # ==============================================================================
 # STEP 1. 데이터 입력 (블로그 URL 자동 기획 OR JSON 붙여넣기)
 # ==============================================================================
-with st.expander("1️⃣ [Step 1] 블로그 URL 자동 불러오기 또는 data.json 붙여넣기", expanded=False):
+has_slides = bool(st.session_state.clip_data.get("slides"))
+with st.expander("1️⃣ [Step 1] 블로그 URL 자동 불러오기 또는 data.json 붙여넣기", expanded=not has_slides):
     tab_blog, tab_json = st.tabs(["🌐 네이버 블로그 URL로 자동 기획 (AI)", "📋 data.json 직접 붙여넣기 / 편집"])
 
     with tab_blog:
@@ -319,12 +324,12 @@ col_h1, col_h2, col_h3, col_h4 = st.columns([1.8, 1.1, 1.1, 1.3])
 with col_h1:
     st.subheader("2️⃣ [Step 2] 9:16 슬라이드 4장 미리보기 및 커스텀")
 with col_h2:
-    if st.button("🔄 data.json 동기화", help="이전 프로젝트 텍스트/대본이 남아있을 때 data.json 파일 내용으로 화면을 깨끗하게 동기화합니다.", use_container_width=True):
+    if st.button("📂 샘플 불러오기 (data.json)", help="테스트용 샘플(data.json)을 불러와 슬라이드를 생성합니다.", use_container_width=True):
         reload_from_data_json()
-        st.toast("data.json 내용으로 동기화 완료!", icon="✅")
+        st.toast("샘플(data.json) 불러오기 완료!", icon="✅")
         st.rerun()
 with col_h3:
-    if st.button("🖼️ 슬라이드 다시 렌더링", use_container_width=True):
+    if st.button("🖼️ 슬라이드 다시 렌더링", use_container_width=True, disabled=not has_slides):
         save_data_json(st.session_state.clip_data)
         s_paths, z_path = render_slides_from_config(st.session_state.clip_data, output_dir="output")
         st.session_state.slide_paths = s_paths
@@ -344,12 +349,15 @@ with col_h4:
 
 # 4장 나란히 미리보기
 slides_list = st.session_state.clip_data.get("slides", [])
-preview_cols = st.columns(4)
-for idx in range(min(4, len(st.session_state.slide_paths))):
-    with preview_cols[idx]:
-        sp = st.session_state.slide_paths[idx]
-        if os.path.exists(sp):
-            st.image(sp, caption=f"슬라이드 {idx + 1} (1080×1920)", use_container_width=True)
+if st.session_state.slide_paths:
+    preview_cols = st.columns(4)
+    for idx in range(min(4, len(st.session_state.slide_paths))):
+        with preview_cols[idx]:
+            sp = st.session_state.slide_paths[idx]
+            if os.path.exists(sp):
+                st.image(sp, caption=f"슬라이드 {idx + 1} (1080×1920)", use_container_width=True)
+else:
+    st.info("👆 위 **[Step 1]**에서 네이버 블로그 URL을 입력하거나 본문을 붙여넣어 4컷 슬라이드를 생성해주세요. (예시 확인이 필요하면 우측 상단 **샘플 불러오기**를 클릭하세요.)")
 
 # 슬라이드별 문구 및 사진 개별 수정 아코디언
 with st.expander("✏️ 슬라이드별 사진 교체 및 텍스트/대본 세부 수정 (클릭하여 열기)", expanded=False):
@@ -476,7 +484,9 @@ with tab_tts_auto:
             use_container_width=True
         )
 
-    if btn_tts_and_mp4 or btn_tts_only:
+    if btn_tts_and_mp4 and not st.session_state.slide_paths:
+        st.warning("먼저 [Step 1]에서 슬라이드를 생성하거나 [샘플 불러오기]를 눌러주세요.")
+    elif btn_tts_and_mp4 or btn_tts_only:
         eff_key = api_key_input.strip() or os.getenv("GEMINI_API_KEY")
         try:
             start_t = time.time()
