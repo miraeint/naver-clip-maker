@@ -41,6 +41,9 @@ from tts_engine import (
 )
 from video_maker import create_shortform_mp4
 from blog_scraper import fetch_naver_blog
+import importlib
+import ai_generator
+importlib.reload(ai_generator)
 from ai_generator import generate_clip_plan_from_blog, generate_ai_image, fetch_smart_stock_photo
 
 st.set_page_config(
