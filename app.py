@@ -60,8 +60,10 @@ def check_access_password() -> bool:
     with center_col:
         st.markdown("### 🔒 네이버 클립 스튜디오 접속 인증")
         st.info("보안을 위해 지정된 접근 비밀번호를 입력해주세요.")
-        entered = st.text_input("접속 비밀번호", type="password", key="login_pwd_input")
-        if st.button("확인 및 입장", use_container_width=True, type="primary"):
+        with st.form("login_form"):
+            entered = st.text_input("접속 비밀번호", type="password", key="login_pwd_input")
+            submitted = st.form_submit_button("확인 및 입장", use_container_width=True, type="primary")
+        if submitted:
             if entered == app_pwd:
                 st.session_state.authenticated = True
                 st.rerun()
