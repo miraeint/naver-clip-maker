@@ -240,10 +240,12 @@ def generate_clip_plan_from_blog(
 """
 
     models_to_try = [
-        "gemini-2.5-flash",
-        "gemini-3.8-flash",
-        "gemini-2.5-flash-lite",
         "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
+        "gemini-3.8-flash",
+        "gemini-4-argon",
     ]
 
     err_msgs = []
@@ -261,25 +263,38 @@ def generate_clip_plan_from_blog(
         return ClipPlanResponse.model_validate_json(resp.text)
 
     for m in models_to_try:
-        t_m = time.time()
-        if status_callback:
-            status_callback(f"⏳ AI 모델 `{m}` 호출 중...")
-        try:
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(_call_model, m)
-                plan = future.result(timeout=20)
+        max_tries = 2
+        for attempt in range(1, max_tries + 1):
+            t_m = time.time()
             if status_callback:
-                status_callback(f"✅ AI 모델 `{m}` 응답 완료 ({round(time.time() - t_m, 1)}초)")
+                suffix = f" (재시도 {attempt}/{max_tries})" if attempt > 1 else ""
+                status_callback(f"⏳ AI 모델 `{m}` 호출 중{suffix}...")
+            try:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(_call_model, m)
+                    plan = future.result(timeout=20)
+                if status_callback:
+                    status_callback(f"✅ AI 모델 `{m}` 응답 완료 ({round(time.time() - t_m, 1)}초)")
+                break
+            except FuturesTimeoutError:
+                err_msgs.append(f"{m}: 20초 시간 초과")
+                if status_callback:
+                    status_callback(f"⚠️ `{m}` 20초 시간 초과 → 다음 모델로 전환")
+                break
+            except Exception as e:
+                short_err = str(e).splitlines()[0][:120]
+                is_transient = ("503" in short_err or "UNAVAILABLE" in short_err or "high demand" in short_err.lower())
+                if is_transient and attempt < max_tries:
+                    if status_callback:
+                        status_callback(f"⚠️ `{m}` 일시적 혼잡(503) → 1.5초 후 재시도...")
+                    time.sleep(1.5)
+                    continue
+                err_msgs.append(f"{m}: {short_err}")
+                if status_callback:
+                    status_callback(f"⚠️ `{m}` 실패 ({round(time.time() - t_m, 1)}초) → 다음 모델로 전환")
+                break
+        if plan is not None:
             break
-        except FuturesTimeoutError:
-            err_msgs.append(f"{m}: 20초 시간 초과")
-            if status_callback:
-                status_callback(f"⚠️ `{m}` 20초 시간 초과 → 다음 모델로 전환")
-        except Exception as e:
-            short_err = str(e).splitlines()[0][:120]
-            err_msgs.append(f"{m}: {short_err}")
-            if status_callback:
-                status_callback(f"⚠️ `{m}` 실패 ({round(time.time() - t_m, 1)}초) → 다음 모델로 전환")
 
     if plan is None:
         raise RuntimeError("모든 AI 모델 연결 시도 실패: " + " | ".join(err_msgs))
