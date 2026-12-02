@@ -11,6 +11,7 @@ import urllib.parse
 from datetime import datetime
 from io import BytesIO
 from typing import List, Dict, Optional, Callable
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from pydantic import BaseModel, Field
 import requests
 from PIL import Image
@@ -239,33 +240,41 @@ def generate_clip_plan_from_blog(
 """
 
     models_to_try = [
+        "gemini-2.5-flash",
         "gemini-3.8-flash",
+        "gemini-2.5-flash-lite",
         "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-4-argon",
     ]
 
     err_msgs = []
     plan = None
+
+    def _call_model(model_name: str):
+        resp = client.models.generate_content(
+            model=model_name,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=ClipPlanResponse,
+            ),
+        )
+        return ClipPlanResponse.model_validate_json(resp.text)
 
     for m in models_to_try:
         t_m = time.time()
         if status_callback:
             status_callback(f"⏳ AI 모델 `{m}` 호출 중...")
         try:
-            interaction = client.interactions.create(
-                model=m,
-                input=prompt,
-                response_format={
-                    "type": "text",
-                    "mime_type": "application/json",
-                    "schema": ClipPlanResponse.model_json_schema()
-                }
-            )
-            plan = ClipPlanResponse.model_validate_json(interaction.output_text)
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(_call_model, m)
+                plan = future.result(timeout=20)
             if status_callback:
                 status_callback(f"✅ AI 모델 `{m}` 응답 완료 ({round(time.time() - t_m, 1)}초)")
             break
+        except FuturesTimeoutError:
+            err_msgs.append(f"{m}: 20초 시간 초과")
+            if status_callback:
+                status_callback(f"⚠️ `{m}` 20초 시간 초과 → 다음 모델로 전환")
         except Exception as e:
             short_err = str(e).splitlines()[0][:120]
             err_msgs.append(f"{m}: {short_err}")
