@@ -167,7 +167,7 @@ def _normalize_text(text: str) -> str:
 
 class Slide1Spec(BaseModel):
     badge: str = Field(description="상단 배지 텍스트 (예: [30초 스마트공장 지식])")
-    title: str = Field(description="강렬한 후킹 메인 타이틀 (줄바꿈 \\n 포함 2줄 이내, 줄당 14자 이내)")
+    title: str = Field(description="강렬한 후킹 메인 타이틀 (2줄 이내, 줄당 14자 이내, 역슬래시 줄바꿈 기호(\\n) 문자열은 절대 넣지 말고 일반 텍스트로 작성)")
     subtitle: str = Field(description="서브 타이틀 (22자 이내)")
     card_badge: str = Field(description="하단 카드 배지 (예: [ 핵심 체크 ])")
     bullets: List[List[str]] = Field(
