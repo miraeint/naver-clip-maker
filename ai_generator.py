@@ -158,6 +158,13 @@ def generate_ai_image(
     return fetch_smart_stock_photo(prompt, output_path, width=width, height=height, seed_idx=seed)
 
 
+def _normalize_text(text: str) -> str:
+    """AI 응답에 포함된 리터럴 이스케이프 줄바꿈(\\n)을 실제 개행 문자로 정규화합니다."""
+    if not text:
+        return text
+    return text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\\n", "\n")
+
+
 class Slide1Spec(BaseModel):
     badge: str = Field(description="상단 배지 텍스트 (예: [30초 스마트공장 지식])")
     title: str = Field(description="강렬한 후킹 메인 타이틀 (줄바꿈 \\n 포함 2줄 이내, 줄당 14자 이내)")
@@ -351,7 +358,7 @@ def generate_clip_plan_from_blog(
                 "type": "vertical_bg",
                 "bg_image": bg_img,
                 "badge": plan.slide_1.badge,
-                "title": plan.slide_1.title,
+                "title": _normalize_text(plan.slide_1.title),
                 "subtitle": plan.slide_1.subtitle,
                 "card_badge": plan.slide_1.card_badge,
                 "bullets": plan.slide_1.bullets,
@@ -363,7 +370,7 @@ def generate_clip_plan_from_blog(
                 "type": "standard_card",
                 "photo": p1_img,
                 "badge": plan.slide_2.badge,
-                "title": plan.slide_2.title,
+                "title": _normalize_text(plan.slide_2.title),
                 "subtitle": plan.slide_2.subtitle,
                 "highlight_color": plan.slide_2.highlight_color,
                 "card_badge": plan.slide_2.card_badge,
@@ -376,7 +383,7 @@ def generate_clip_plan_from_blog(
                 "type": "standard_card",
                 "photo": p2_img,
                 "badge": plan.slide_3.badge,
-                "title": plan.slide_3.title,
+                "title": _normalize_text(plan.slide_3.title),
                 "subtitle": plan.slide_3.subtitle,
                 "highlight_color": plan.slide_3.highlight_color,
                 "card_badge": plan.slide_3.card_badge,
@@ -389,7 +396,7 @@ def generate_clip_plan_from_blog(
                 "type": "standard_card",
                 "photo": p3_img,
                 "badge": plan.slide_4.badge,
-                "title": plan.slide_4.title,
+                "title": _normalize_text(plan.slide_4.title),
                 "subtitle": plan.slide_4.subtitle,
                 "highlight_color": plan.slide_4.highlight_color,
                 "card_badge": plan.slide_4.card_badge,

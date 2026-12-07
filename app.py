@@ -438,7 +438,8 @@ with st.expander("✏️ 슬라이드별 사진 교체 및 텍스트/대본 세�
                             st.error(f"실사 사진 적용 실패: {e}")
 
                 s_cfg["badge"] = st.text_input("상단 배지", value=s_cfg.get("badge", ""), key=f"badge_{idx}_{ver}")
-                s_cfg["title"] = st.text_area("메인 제목", value=s_cfg.get("title", ""), height=68, key=f"title_{idx}_{ver}")
+                title_val = s_cfg.get("title", "").replace("\\r\\n", "\n").replace("\\n", "\n")
+                s_cfg["title"] = st.text_area("메인 제목", value=title_val, height=68, key=f"title_{idx}_{ver}")
                 s_cfg["subtitle"] = st.text_input("서브 제목", value=s_cfg.get("subtitle", ""), key=f"sub_{idx}_{ver}")
                 s_cfg["card_badge"] = st.text_input("카드 배지", value=s_cfg.get("card_badge", ""), key=f"cbadge_{idx}_{ver}")
                 s_cfg["cta"] = st.text_input("하단 CTA 문구", value=s_cfg.get("cta", ""), key=f"cta_{idx}_{ver}")

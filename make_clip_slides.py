@@ -108,10 +108,11 @@ def ensure_sample_images(data: Dict) -> None:
 def wrap_text_to_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, max_width: int) -> List[str]:
     """
     지정된 픽셀 폭(max_width)을 넘지 않도록 텍스트를 자동 줄바꿈합니다.
-    기존 줄바꿈(\n)도 그대로 유지합니다.
+    기존 줄바꿈(\n) 및 이스케이프된 줄바꿈(\\n)도 실제 줄바꿈으로 유지합니다.
     """
     if not text:
         return []
+    text = text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n")
     lines = []
     for raw_line in text.split("\n"):
         if not raw_line:
