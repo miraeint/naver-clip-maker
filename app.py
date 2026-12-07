@@ -29,6 +29,9 @@ try:
 except Exception:
     pass
 
+import importlib
+import make_clip_slides
+importlib.reload(make_clip_slides)
 from make_clip_slides import render_slides_from_config, ensure_fonts, ensure_sample_images
 from tts_engine import (
     AVAILABLE_VOICES,
@@ -41,7 +44,6 @@ from tts_engine import (
 )
 from video_maker import create_shortform_mp4
 from blog_scraper import fetch_naver_blog
-import importlib
 import ai_generator
 importlib.reload(ai_generator)
 from ai_generator import generate_clip_plan_from_blog, generate_ai_image, fetch_smart_stock_photo
